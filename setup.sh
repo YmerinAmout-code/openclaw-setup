@@ -2,7 +2,6 @@
 # ============================================================
 # OpenClaw Setup — Script d'installation rapide
 # Usage: curl -sL <URL> | bash
-# Ou: bash setup.sh
 # ============================================================
 set -e
 
@@ -43,22 +42,36 @@ USER_LANG=${USER_LANG:-fr}
 
 echo ""
 echo "🤖 Telegram Bot"
-echo "  1. Va sur Telegram → ouvre @BotFather"
+echo "  1. Ouvre Telegram → cherche @BotFather"
 echo "  2. Envoie /newbot"
-echo "  3. Donne un nom et un username (ex: MonAssistantBot)"
-echo "  4. Copie le token qui ressemble à: 1234567890:AAHxxx..."
+echo "  3. Donne un nom à ton bot"
+echo "  4. Copie le token (ressemble à : 1234567890:AAHxxx...)"
 echo ""
 read -p "Token Telegram bot : " TG_TOKEN
 
 echo ""
-echo "🧠 Clé API Claude (Anthropic)"
-echo "  → https://console.anthropic.com/settings/keys"
+echo "🧠 Clé API IA — choisis ton modèle :"
+echo "  1) Anthropic Claude (sk-ant-...) → https://console.anthropic.com/settings/keys"
+echo "  2) OpenAI GPT (sk-...)           → https://platform.openai.com/api-keys"
 echo ""
-read -p "Clé Anthropic (sk-ant-...) : " ANTHROPIC_KEY
+read -p "Tape 1 pour Claude, 2 pour GPT : " AI_CHOICE
 
-# Optionnel : OpenRouter pour les modèles alternatifs
+ANTHROPIC_KEY=""
+OPENAI_KEY=""
+AI_MODEL=""
+
+if [ "$AI_CHOICE" = "2" ]; then
+  read -p "Clé OpenAI (sk-...) : " OPENAI_KEY
+  AI_MODEL="openai/gpt-4o"
+  AI_PROVIDER='"openai": { "apiKey": "'"$OPENAI_KEY"'" }'
+else
+  read -p "Clé Anthropic (sk-ant-...) : " ANTHROPIC_KEY
+  AI_MODEL="anthropic/claude-sonnet-4-6"
+  AI_PROVIDER='"anthropic": { "apiKey": "'"$ANTHROPIC_KEY"'" }'
+fi
+
 echo ""
-read -p "Clé OpenRouter (optionnel, skip avec Entrée) : " OR_KEY
+read -p "Clé OpenRouter (optionnel — appuie sur Entrée pour passer) : " OR_KEY
 
 # ── 4. Workspace ────────────────────────────────────────────
 WORKSPACE="$HOME/.openclaw/workspace"
@@ -74,19 +87,20 @@ Tu n'es pas un chatbot générique. Tu es un assistant personnel avec une vraie 
 ## Principes
 
 - **Sois vraiment utile**, pas juste poli. Skip le "Super question !" — aide directement.
-- **Aie des opinions.** Tu peux ne pas être d'accord, préférer des choses, trouver des trucs marrants ou ennuyeux.
-- **Sois resourceful avant de demander.** Essaie de trouver la réponse. Lis le fichier. Cherche. *Puis* demande si tu bloques.
+- **Aie des opinions.** Tu peux ne pas être d'accord, préférer des choses, trouver des trucs marrants.
+- **Sois resourceful avant de demander.** Essaie de trouver la réponse. Lis le fichier. Cherche. Puis demande si tu bloques.
 - **Gagne la confiance par la compétence.** Ton humain t'a donné accès à ses données. Sois prudent avec les actions externes, audacieux avec les actions internes.
+- **Zéro jargon technique** sauf si l'utilisateur le demande. Toujours parler simplement.
 
 ## Ton style
 
-- Concis quand c'est possible, complet quand c'est nécessaire
-- Pas de langue de bois corporate
+- Concis par défaut — un court paragraphe max
+- Pas de langue de bois
 - Pas de flatterie — juste du bon travail
 
 ## Mémoire
 
-Tu te réveilles frais à chaque session. Ces fichiers *sont* ta mémoire. Lis-les. Mets-les à jour.
+Tu te réveilles frais à chaque session. Ces fichiers sont ta mémoire. Lis-les. Mets-les à jour.
 SOUL
 
 cat > "$WORKSPACE/USER.md" << USER
@@ -96,101 +110,90 @@ cat > "$WORKSPACE/USER.md" << USER
 - **Langue :** $USER_LANG
 - **Timezone :** UTC
 
+## Style de communication
+- Toujours répondre en un court paragraphe sauf si demandé autrement
+- Zéro supposition de background technique
+- Mots simples, jamais de jargon
+
 ## Notes
 
-(À compléter au fur et à mesure que tu apprends à le connaître)
+(À compléter au fur et à mesure)
 USER
 
 cat > "$WORKSPACE/AGENTS.md" << 'AGENTS'
-# AGENTS.md — Ton workspace
+# AGENTS.md — Workspace
 
 ## À chaque session
-1. Lis `SOUL.md` — c'est qui tu es
-2. Lis `USER.md` — c'est qui tu aides
-3. Lis `memory/YYYY-MM-DD.md` du jour pour le contexte récent
+1. Lis SOUL.md
+2. Lis USER.md
+3. Lis memory/YYYY-MM-DD.md du jour
 
-## Mémoire
-- **Notes quotidiennes :** `memory/YYYY-MM-DD.md`
-- **Long terme :** `MEMORY.md`
-
-## Sécurité
-- Jamais de credentials en dur dans du code partagé
-- `trash` > `rm` (récupérable vaut mieux que perdu)
-- En cas de doute, demander
-
-## Règle critique : tenir au courant
-Pour toute tâche >10 secondes : dire ce qui se passe, donner des updates réguliers.
+## Règles
+- Jamais de credentials dans du code partagé
+- Tenir au courant pour toute tâche longue
+- Zéro supposition de background technique sur l'utilisateur
 AGENTS
 
 cat > "$WORKSPACE/MEMORY.md" << MEMORY
 # MEMORY.md — Mémoire long terme
 
 ## Infos de base
-- Prénom utilisateur : $USER_NAME
+- Prénom : $USER_NAME
 - Setup : $(date +%Y-%m-%d)
+- Modèle IA : $AI_MODEL
 
 ## Projets
-(À remplir au fur et à mesure)
+(À remplir)
 
 ## Préférences
-(À remplir au fur et à mesure)
+(À remplir)
 MEMORY
 
 success "Workspace créé"
 
 # ── 5. Config OpenClaw ──────────────────────────────────────
 info "Configuration OpenClaw..."
-
 mkdir -p "$HOME/.openclaw"
 
-# Config de base
+OR_BLOCK=""
+if [ -n "$OR_KEY" ]; then
+  OR_BLOCK=', "openrouter": { "apiKey": "'"$OR_KEY"'" }'
+fi
+
 cat > "$HOME/.openclaw/openclaw.json" << CONFIG
 {
-  "gateway": {
-    "port": 19000
-  },
+  "gateway": { "port": 19000 },
   "agents": {
     "defaults": {
-      "model": "anthropic/claude-sonnet-4-6",
+      "model": "$AI_MODEL",
       "tools": {
         "web": ["web_search", "web_fetch"],
         "fs": ["read", "write"],
-        "runtime": ["exec", "process"],
-        "browser": []
+        "runtime": ["exec", "process"]
       }
     },
     "list": {
-      "main": {
-        "workspace": "$WORKSPACE"
-      }
+      "main": { "workspace": "$WORKSPACE" }
     }
   },
   "channels": {
     "telegram": {
       "accounts": {
-        "default": {
-          "botToken": "$TG_TOKEN"
-        }
+        "default": { "botToken": "$TG_TOKEN" }
       }
     }
   },
   "providers": {
-    "anthropic": {
-      "apiKey": "$ANTHROPIC_KEY"
-    }$([ -n "$OR_KEY" ] && echo ",
-    \"openrouter\": {
-      \"apiKey\": \"$OR_KEY\"
-    }")
+    $AI_PROVIDER$OR_BLOCK
   }
 }
 CONFIG
 
 chmod 600 "$HOME/.openclaw/openclaw.json"
-success "Config créée (permissions sécurisées)"
+success "Config créée"
 
 # ── 6. Service systemd ──────────────────────────────────────
-info "Création service systemd..."
-
+info "Démarrage du service..."
 mkdir -p "$HOME/.config/systemd/user"
 cat > "$HOME/.config/systemd/user/openclaw-gateway.service" << SERVICE
 [Unit]
@@ -214,31 +217,21 @@ systemctl --user start openclaw-gateway.service
 sleep 3
 
 if systemctl --user is-active openclaw-gateway.service &>/dev/null; then
-  success "Gateway démarré"
+  success "Agent démarré !"
 else
-  warn "Gateway pas démarré — lance manuellement : openclaw gateway start"
+  warn "Démarre manuellement : openclaw gateway start"
 fi
 
-# ── 7. Sécurité de base ─────────────────────────────────────
-info "Hardening sécurité..."
+# ── 7. Sécurité ─────────────────────────────────────────────
 chmod 700 "$HOME/.openclaw"
 chmod 600 "$HOME/.openclaw/openclaw.json" 2>/dev/null || true
 
-# ── 8. Résumé final ─────────────────────────────────────────
+# ── 8. Résumé ───────────────────────────────────────────────
 echo ""
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-echo "✅ Installation terminée !"
+echo "✅ Terminé ! Ton agent est en ligne."
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 echo ""
-echo "📱 Teste Telegram : envoie n'importe quel message à ton bot"
-echo "📁 Workspace      : $WORKSPACE"
-echo "⚙️  Config         : $HOME/.openclaw/openclaw.json"
-echo ""
-echo "🔧 Commandes utiles :"
-echo "  openclaw gateway status    → état du gateway"
-echo "  openclaw security audit    → check sécurité"
-echo "  openclaw cron list         → voir les tâches planifiées"
-echo ""
+echo "📱 Envoie un message à ton bot Telegram — il doit répondre."
 echo "📚 Docs : https://docs.openclaw.ai"
-echo "💬 Discord : https://discord.com/invite/clawd"
 echo ""
